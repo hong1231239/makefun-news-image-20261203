@@ -12,6 +12,22 @@ import { join } from 'node:path';
 
 const SRC = new URL('./entry.png', import.meta.url);
 const DEST = join(process.env.MAKEFUN_OUTPUT_DIR ?? '/output', 'entry.png');
+const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+// Validate the source before copying: fail fast with a clear stderr message
+// and a nonzero exit if entry.png is missing or is not a PNG, instead of
+// copying garbage (or crashing with a raw ENOENT) and only noticing afterwards.
+let srcBuf: Buffer;
+try {
+  srcBuf = readFileSync(SRC);
+} catch (err) {
+  console.error(`error: cannot read entry.png beside main.ts: ${(err as Error).message}`);
+  process.exit(1);
+}
+if (srcBuf.length < 8 || !pngSig.every((v, i) => srcBuf[i] === v)) {
+  console.error('error: entry.png is missing or is not a valid PNG (bad magic bytes)');
+  process.exit(1);
+}
 
 copyFileSync(SRC, DEST);
 
@@ -20,7 +36,6 @@ copyFileSync(SRC, DEST);
 // itself does the final refusal check.
 const buf = readFileSync(DEST);
 const bytes = statSync(DEST).size;
-const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 let size: { width: number; height: number } | null = null;
 if (buf.length >= 24 && pngSig.every((v, i) => buf[i] === v)) {
   size = {
